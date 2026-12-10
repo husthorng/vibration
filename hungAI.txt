@@ -2,10 +2,10 @@
 /****************************************************
  * CNC Vibration Feature CSV Receiver
  * Receive 20 Blocks from ESP32
- * Save to Google Drive: feature.csv
+ * Save to Google Drive: test.csv
  ****************************************************/
 
-const FILE_NAME = "feature.csv";
+const FILE_NAME = "test.csv";
 const BATCH_SIZE = 20;
 
 function doPost(e) {
