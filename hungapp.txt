@@ -1,0 +1,131 @@
+
+/****************************************************
+ * CNC Vibration Feature CSV Receiver
+ * Receive 20 Blocks from ESP32
+ * Save to Google Drive: test.csv
+ ****************************************************/
+
+const FILE_NAME = "test.csv";
+const BATCH_SIZE = 20;
+
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+
+  try {
+    lock.waitLock(30000);
+
+    if (!e || !e.postData || !e.postData.contents) {
+      throw new Error("Empty POST data");
+    }
+
+    const data = JSON.parse(e.postData.contents);
+
+    if (!data.records || !Array.isArray(data.records)) {
+      throw new Error("Invalid records");
+    }
+
+    if (data.records.length !== BATCH_SIZE) {
+      throw new Error(
+        "Expected 20 records, received " + data.records.length
+      );
+    }
+
+    const headers = [
+      "Block",
+      "Date",
+      "Time",
+      "X1_RMS",
+      "X2_Peak",
+      "X3_PeakToPeak",
+      "X4_StdDev",
+      "X5_Kurtosis",
+      "X6_Skewness",
+      "X7_CrestFactor",
+      "X8_MAV",
+      "X9_FFT_Peak_Hz",
+      "X10_FFT_Magnitude"
+    ];
+
+    let csvRows = "";
+
+    data.records.forEach(function(r) {
+      const values = [
+        r.block,
+        r.date,
+        r.time,
+        r.x1,
+        r.x2,
+        r.x3,
+        r.x4,
+        r.x5,
+        r.x6,
+        r.x7,
+        r.x8,
+        r.x9,
+        r.x10
+      ];
+
+      csvRows += values.join(",") + "\n";
+    });
+
+    const properties = PropertiesService.getScriptProperties();
+    let fileId = properties.getProperty("FEATURE_CSV_FILE_ID");
+    let file = null;
+
+    if (fileId) {
+      try {
+        file = DriveApp.getFileById(fileId);
+      } catch (err) {
+        file = null;
+      }
+    }
+
+    if (!file) {
+      const initialContent = headers.join(",") + "\n";
+      file = DriveApp.createFile(
+        FILE_NAME,
+        initialContent,
+        MimeType.CSV
+      );
+
+      fileId = file.getId();
+      properties.setProperty("FEATURE_CSV_FILE_ID", fileId);
+    }
+
+    const oldContent = file.getBlob().getDataAsString("UTF-8");
+
+    file.setContent(oldContent + csvRows);
+
+    return ContentService
+      .createTextOutput(JSON.stringify({
+        result: "success",
+        saved: data.records.length,
+        file: FILE_NAME,
+        fileId: fileId
+      }))
+      .setMimeType(ContentService.MimeType.JSON);
+
+  } catch (err) {
+    return ContentService
+      .createTextOutput(JSON.stringify({
+        result: "error",
+        message: String(err)
+      }))
+      .setMimeType(ContentService.MimeType.JSON);
+
+  } finally {
+    if (lock.hasLock()) {
+      lock.releaseLock();
+    }
+  }
+}
+
+function doGet(e) {
+  return ContentService
+    .createTextOutput(JSON.stringify({
+      result: "success",
+      message: "CNC vibration server is online"
+    }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
